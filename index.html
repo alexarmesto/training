@@ -95,8 +95,9 @@ input,select{font-family:'DM Mono',monospace;color:var(--white)}
 .delta{font-family:'DM Mono',monospace;font-size:12px;margin-top:8px;color:var(--muted)}
 .delta b{color:var(--accent2)}
 .chart{width:100%;height:auto;display:block;margin-top:6px}
-.chartgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.mini{background:var(--dark);border-radius:10px;padding:10px 10px 6px}
+.chartgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.mini{background:var(--dark);border-radius:10px;padding:10px 10px 6px;min-width:0}
+.mini svg{min-width:0}
 .mini h4{font-size:11.5px;font-weight:600;color:var(--muted);margin-bottom:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mini .last{font-family:'DM Mono',monospace;font-size:15px;color:var(--gold)}
 .pickrow{display:flex;gap:8px;align-items:center;margin-bottom:4px}
@@ -109,6 +110,22 @@ input,select{font-family:'DM Mono',monospace;color:var(--white)}
 .empty{font-size:12.5px;color:var(--muted);padding:8px 0}
 #photoInput,#importInput{display:none}
 .msg{font-size:12px;color:var(--accent2);margin-top:8px;min-height:14px}
+.stack{display:flex;flex-direction:column;gap:8px}
+.btn.full{width:100%;text-align:center}
+.backbtn{font-size:12.5px;color:var(--accent2);padding:6px 4px;white-space:nowrap;flex:0 0 auto}
+.backbtn:active{color:var(--gold)}
+.mini.core{border:1px solid var(--gold)}
+.coretag{background:var(--gold);color:var(--dark);font-size:8.5px;font-weight:700;border-radius:4px;
+  padding:1px 4px;margin-right:4px;letter-spacing:.3px;display:inline-block;vertical-align:middle}
+.tablewrap{overflow:auto;max-height:65vh;border:1px solid var(--line);border-radius:10px;margin-top:4px;
+  -webkit-overflow-scrolling:touch}
+.logtable{width:100%;border-collapse:collapse;font-family:'DM Mono',monospace;font-size:12px;white-space:nowrap}
+.logtable thead th{position:sticky;top:0;background:var(--panel2);color:var(--muted);text-align:left;
+  padding:8px 10px;font-size:10.5px;font-weight:600;border-bottom:1px solid var(--line);z-index:1}
+.logtable tbody td{padding:7px 10px;border-bottom:1px solid var(--line);color:var(--white)}
+.logtable tbody tr:nth-child(even){background:rgba(255,255,255,.03)}
+.logtable tbody tr:last-child td{border-bottom:none}
+.logtable .empty{white-space:normal}
 
 .nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:rgba(13,27,42,.96);
   border-top:1px solid var(--line);backdrop-filter:blur(8px);padding-bottom:env(safe-area-inset-bottom)}
@@ -138,6 +155,14 @@ input,select{font-family:'DM Mono',monospace;color:var(--white)}
 <main class="wrap hide" id="progressView">
   <div class="dayhead"><h2>Progress</h2></div>
   <div class="daysub">Weigh in once a week, snap the photo on Monday, export a backup monthly.</div>
+
+  <section class="card quiet">
+    <div class="cardtitle">More views</div>
+    <div class="stack">
+      <button class="btn full" id="openAllCharts">All exercise charts →</button>
+      <button class="btn gold full" id="openLog">Full lift log →</button>
+    </div>
+  </section>
 
   <section class="card quiet">
     <div class="cardtitle">Lift-day consistency</div>
@@ -186,6 +211,24 @@ input,select{font-family:'DM Mono',monospace;color:var(--white)}
     <input type="file" id="importInput" accept="application/json,.json">
     <div class="msg" id="backupMsg"></div>
   </section>
+</main>
+
+<main class="wrap hide" id="allChartsView">
+  <div class="dayhead"><h2>All exercise charts</h2><button class="backbtn" data-back="prog">‹ Progress</button></div>
+  <div class="daysub">Core compound lifts first, then everything else you've logged, alphabetically.</div>
+  <div class="chartgrid" id="allChartsGrid"></div>
+</main>
+
+<main class="wrap hide" id="logView">
+  <div class="dayhead"><h2>Full lift log</h2><button class="backbtn" data-back="prog">‹ Progress</button></div>
+  <div class="daysub">Every logged set, most recent first.</div>
+  <div class="pickrow"><select id="logFilter"></select></div>
+  <div class="tablewrap">
+    <table class="logtable">
+      <thead><tr><th>Date</th><th>Day</th><th>Exercise</th><th>Scheme</th><th>Wt (lbs)</th></tr></thead>
+      <tbody id="logTbody"></tbody>
+    </table>
+  </div>
 </main>
 
 <nav class="nav">
@@ -573,12 +616,21 @@ function setView(v){
   stopRestTimer();
   document.getElementById('scheduleView').classList.toggle('hide', v !== 'sched');
   document.getElementById('progressView').classList.toggle('hide', v !== 'prog');
+  document.getElementById('allChartsView').classList.toggle('hide', v !== 'allcharts');
+  document.getElementById('logView').classList.toggle('hide', v !== 'logbook');
   document.getElementById('navSched').classList.toggle('on', v === 'sched');
-  document.getElementById('navProg').classList.toggle('on', v === 'prog');
+  document.getElementById('navProg').classList.toggle('on', v === 'prog' || v === 'allcharts' || v === 'logbook');
   if (v === 'prog') renderProgress();
+  if (v === 'allcharts') renderAllCharts();
+  if (v === 'logbook') renderLog();
 }
 document.getElementById('navSched').addEventListener('click', function(){ setView('sched'); });
 document.getElementById('navProg').addEventListener('click', function(){ setView('prog'); });
+document.getElementById('openAllCharts').addEventListener('click', function(){ setView('allcharts'); });
+document.getElementById('openLog').addEventListener('click', function(){ setView('logbook'); });
+document.querySelectorAll('[data-back]').forEach(function(b){
+  b.addEventListener('click', function(){ setView(b.getAttribute('data-back')); });
+});
 
 /* ---------- progress page ---------- */
 function allWeekKeys(){
@@ -662,6 +714,87 @@ function renderExercisePicker(){
 document.getElementById('exercisePicker').addEventListener('change', function(e){
   selectedExercise = e.target.value;
   lineChart(document.getElementById('exerciseChart'), seriesForExerciseName(selectedExercise).map(function(p){ return { v: p.v }; }), { color: '#C8A85A' });
+});
+
+/* ---------- all exercise charts ---------- */
+function compoundOrderNames(){
+  var seen = {}, out = [];
+  DATA.days.forEach(function(d){
+    (d.lifts || []).forEach(function(l){
+      if (l.anchor && !seen[l.n]){ seen[l.n] = true; out.push(l.n); }
+    });
+  });
+  return out;
+}
+function renderAllCharts(){
+  var compounds = compoundOrderNames();
+  var compSet = {}; compounds.forEach(function(n){ compSet[n] = true; });
+  var rest = allExerciseNames().filter(function(n){ return !compSet[n]; });
+  var all = compounds.map(function(n){ return { n: n, core: true }; })
+    .concat(rest.map(function(n){ return { n: n, core: false }; }));
+  var grid = document.getElementById('allChartsGrid');
+  if (!all.length){ grid.innerHTML = '<div class="empty">No exercises logged yet.</div>'; return; }
+  grid.innerHTML = all.map(function(item, i){
+    return '<div class="mini' + (item.core ? ' core' : '') + '">' +
+      '<h4>' + (item.core ? '<span class="coretag">CORE</span>' : '') + item.n + '</h4>' +
+      '<div class="last" id="ac-last-' + i + '"></div>' +
+      '<svg class="chart" id="ac-chart-' + i + '" viewBox="0 0 320 90" preserveAspectRatio="none"></svg></div>';
+  }).join('');
+  all.forEach(function(item, i){
+    var pts = seriesForExerciseName(item.n);
+    var last = pts.length ? pts[pts.length - 1].v : '—';
+    document.getElementById('ac-last-' + i).textContent = last + (last === '—' ? '' : ' lbs');
+    lineChart(document.getElementById('ac-chart-' + i), pts.map(function(p){ return { v: p.v }; }),
+      { color: item.core ? '#C8A85A' : '#5BAD8F' });
+  });
+}
+
+/* ---------- full lift log ---------- */
+var logFilterName = null;
+function buildLogEntries(){
+  var out = [];
+  allWeekKeys().forEach(function(k){
+    var wk = loadWeek(k);
+    var monday = keyToDate(k);
+    DATA.days.forEach(function(d, i){
+      if (!d.lifts) return;
+      d.lifts.forEach(function(l){
+        var w = wk.weights[l.id];
+        if (w == null) return;
+        var dt = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i);
+        var nm = (wk.names && wk.names[l.id]) || l.n;
+        out.push({ date: dt, dayName: d.name, exercise: nm, scheme: l.s, weight: w });
+      });
+    });
+  });
+  out.sort(function(a, b){ return b.date - a.date; });
+  return out;
+}
+function renderLogFilter(){
+  var names = allExerciseNames();
+  var sel = document.getElementById('logFilter');
+  sel.innerHTML = '<option value="">All exercises</option>' + names.map(function(n){
+    return '<option value="' + n.replace(/"/g, '&quot;') + '"' + (n === logFilterName ? ' selected' : '') + '>' + n + '</option>';
+  }).join('');
+}
+function renderLogTable(){
+  var entries = buildLogEntries();
+  if (logFilterName) entries = entries.filter(function(e){ return e.exercise === logFilterName; });
+  var body = entries.map(function(e){
+    var dd = e.date;
+    var ds = MONTHS[dd.getMonth()] + ' ' + dd.getDate();
+    return '<tr><td>' + ds + '</td><td>' + e.dayName + '</td><td>' + e.exercise + '</td><td>' + e.scheme + '</td><td>' + e.weight + '</td></tr>';
+  }).join('');
+  document.getElementById('logTbody').innerHTML = body ||
+    '<tr><td colspan="5" class="empty">No logged sets yet. Log a top-set weight on the Schedule tab to see it here.</td></tr>';
+}
+function renderLog(){
+  renderLogFilter();
+  renderLogTable();
+}
+document.getElementById('logFilter').addEventListener('change', function(e){
+  logFilterName = e.target.value || null;
+  renderLogTable();
 });
 
 function renderProgress(){
